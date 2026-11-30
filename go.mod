@@ -3,7 +3,7 @@ module github.com/canonical/spread-plus
 go 1.25.0
 
 require (
-	github.com/go-goose/goose/v5 v5.0.0-20230421180421-abaee9096e3a
+	github.com/go-goose/goose/v5 v5.2.0
 	github.com/joho/godotenv v1.5.1
 	github.com/niemeyer/pretty v0.0.0-20200227124842-a10e7caefd8e
 	golang.org/x/crypto v0.51.0
@@ -20,9 +20,10 @@ require (
 require (
 	cloud.google.com/go v0.65.0 // indirect
 	github.com/golang/protobuf v1.5.0 // indirect
-	github.com/juju/collections v0.0.0-20220203020748-febd7cad8a7a // indirect
-	github.com/kr/pretty v0.2.1 // indirect
+	github.com/juju/collections v1.0.4 // indirect
+	github.com/kr/pretty v0.3.1 // indirect
 	github.com/kr/text v0.2.0 // indirect
+	github.com/rogpeppe/go-internal v1.14.1 // indirect
 	golang.org/x/sys v0.45.0 // indirect
 	google.golang.org/appengine v1.6.6 // indirect
 	google.golang.org/protobuf v1.33.0 // indirect
