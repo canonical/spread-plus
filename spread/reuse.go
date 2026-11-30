@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"gopkg.in/yaml.v2"
+	"gopkg.in/yaml.v3"
 )
 
 type Reuse struct {
@@ -246,10 +246,10 @@ type ReuseSystem struct {
 	Data     interface{} `yaml:",omitempty"`
 }
 
-func (rsys *ReuseSystem) UnmarshalYAML(u func(interface{}) error) error {
+func (rsys *ReuseSystem) UnmarshalYAML(node *yaml.Node) error {
 	type norecurse ReuseSystem
 	var def map[string]norecurse
-	if err := u(&def); err != nil {
+	if err := node.Decode(&def); err != nil {
 		return err
 	}
 	for name, sys := range def {

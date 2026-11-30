@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v2"
+	"gopkg.in/yaml.v3"
 )
 
 type Project struct {
@@ -115,9 +115,9 @@ func (b *Backend) systemNames() []string {
 
 type SystemsMap map[string]*System
 
-func (sysmap *SystemsMap) UnmarshalYAML(u func(interface{}) error) error {
+func (sysmap *SystemsMap) UnmarshalYAML(node *yaml.Node) error {
 	var systems []*System
-	if err := u(&systems); err != nil {
+	if err := node.Decode(&systems); err != nil {
 		return err
 	}
 	*sysmap = make(SystemsMap)
@@ -182,14 +182,14 @@ type System struct {
 
 func (system *System) String() string { return system.Backend + ":" + system.Name }
 
-func (system *System) UnmarshalYAML(u func(interface{}) error) error {
-	if err := u(&system.Name); err == nil {
+func (system *System) UnmarshalYAML(node *yaml.Node) error {
+	if err := node.Decode(&system.Name); err == nil {
 		system.Image = system.Name
 		return nil
 	}
 	type norecurse System
 	var def map[string]norecurse
-	if err := u(&def); err != nil {
+	if err := node.Decode(&def); err != nil {
 		return err
 	}
 	for name, sys := range def {
@@ -244,38 +244,40 @@ NextKey:
 	return env
 }
 
-func (e *Environment) UnmarshalYAML(u func(interface{}) error) error {
-	var vals map[string]string
-	if err := u(&vals); err != nil {
-		return err
-	}
-	for k := range vals {
-		if !varname.MatchString(k) {
-			e.err = fmt.Errorf("invalid variable name: %q", k)
-			return nil
+func (e *Environment) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		var vals map[string]string
+		if err := node.Decode(&vals); err != nil {
+			return err
 		}
+		e.keys = nil
+		e.vals = vals
+		return nil
 	}
 
-	var seen = make(map[string]bool)
-	var keys = make([]string, len(vals))
-	var order yaml.MapSlice
-	if err := u(&order); err != nil {
-		return err
-	}
-	for i, item := range order {
-		k, ok := item.Key.(string)
-		_, good := vals[k]
-		if !ok || !good {
-			// Shouldn't happen if the regular expression is right.
-			e.err = fmt.Errorf("invalid variable name: %v", item.Key)
+	vals := make(map[string]string, len(node.Content)/2)
+	keys := make([]string, 0, len(node.Content)/2)
+	for i := 0; i < len(node.Content); i += 2 {
+		var rawKey interface{}
+		if err := node.Content[i].Decode(&rawKey); err != nil {
+			return err
+		}
+		key, ok := rawKey.(string)
+		if !ok || !varname.MatchString(key) {
+			e.err = fmt.Errorf("invalid variable name: %v", rawKey)
 			return nil
 		}
-		if seen[k] {
-			e.err = fmt.Errorf("variable %q defined multiple times", k)
+		if _, ok := vals[key]; ok {
+			e.err = fmt.Errorf("variable %q defined multiple times", key)
 			return nil
 		}
-		seen[k] = true
-		keys[i] = k
+
+		var value string
+		if err := node.Content[i+1].Decode(&value); err != nil {
+			return err
+		}
+		vals[key] = value
+		keys = append(keys, key)
 	}
 	e.keys = keys
 	e.vals = vals
@@ -1531,9 +1533,9 @@ type Timeout struct {
 	time.Duration
 }
 
-func (t *Timeout) UnmarshalYAML(u func(interface{}) error) error {
+func (t *Timeout) UnmarshalYAML(node *yaml.Node) error {
 	var s string
-	_ = u(&s)
+	_ = node.Decode(&s)
 	d, err := time.ParseDuration(strings.TrimSpace(s))
 	if err != nil {
 		return fmt.Errorf("timeout must look like 10s or 15m or 1.5h, not %q", s)
@@ -1562,9 +1564,9 @@ func (s Size) String() string {
 	return strconv.Itoa(int(s)) + "B"
 }
 
-func (s *Size) UnmarshalYAML(u func(interface{}) error) error {
+func (s *Size) UnmarshalYAML(node *yaml.Node) error {
 	var str string
-	_ = u(&str)
+	_ = node.Decode(&str)
 	if len(str) == 0 {
 		*s = 0
 		return nil
@@ -1601,9 +1603,9 @@ func (s OptionalInt) String() string {
 	return strconv.FormatInt(s.Value, 10)
 }
 
-func (s *OptionalInt) UnmarshalYAML(u func(interface{}) error) error {
+func (s *OptionalInt) UnmarshalYAML(node *yaml.Node) error {
 	var value int64
-	err := u(&value)
+	err := node.Decode(&value)
 	if err != nil {
 		return err
 	}

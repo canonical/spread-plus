@@ -9,7 +9,7 @@ import (
 	"github.com/canonical/spread-plus/spread"
 
 	. "gopkg.in/check.v1"
-	"gopkg.in/yaml.v2"
+	"gopkg.in/yaml.v3"
 )
 
 func Test(t *testing.T) { TestingT(t) }
@@ -109,6 +109,14 @@ func (s *projectSuite) TestOptionalInt(c *C) {
 	c.Check(optInts.NotSet.IsSet, Equals, false)
 	c.Check(optInts.NotSet.Value, Equals, int64(0))
 	c.Check(optInts.NotSet.String(), Equals, "0")
+}
+
+func (s *projectSuite) TestEnvironmentPreservesKeyOrder(c *C) {
+	var env spread.Environment
+	err := yaml.Unmarshal([]byte("FIRST: one\nSECOND: two\nTHIRD: three\n"), &env)
+	c.Assert(err, IsNil)
+	c.Check(env.Keys(), DeepEquals, []string{"FIRST", "SECOND", "THIRD"})
+	c.Check(env.Get("SECOND"), Equals, "two")
 }
 
 func createSuiteWithSystems(project *spread.Project, suiteSys []string, taskSys []string) {
