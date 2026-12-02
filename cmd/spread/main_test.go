@@ -56,14 +56,17 @@ func TestRunContinueRequiresSocket(t *testing.T) {
 }
 
 func TestStopOnSignal(t *testing.T) {
-	t.Run("initial SIGTERM exits immediately", func(t *testing.T) {
-		interrupts := make(chan os.Signal, 1)
-		terminations := make(chan os.Signal, 1)
-		terminations <- syscall.SIGTERM
-
-		sig, terminated := waitForInitialSignal(interrupts, terminations)
-		if !terminated || sig != syscall.SIGTERM {
-			t.Fatalf("unexpected initial signal: %v, terminated=%t", sig, terminated)
+	t.Run("SIGTERM starts cleanup", func(t *testing.T) {
+		stopCalled := false
+		exitCode := stopOnSignal(syscall.SIGTERM, nil, nil, func() error {
+			stopCalled = true
+			return nil
+		}, time.Second)
+		if exitCode != 0 {
+			t.Fatalf("unexpected exit code: %d", exitCode)
+		}
+		if !stopCalled {
+			t.Fatal("runner stop was not called")
 		}
 	})
 
@@ -89,11 +92,11 @@ func TestStopOnSignal(t *testing.T) {
 			}()
 			done := make(chan int, 1)
 			go func() {
-				done <- stopOnSignal(interrupts, terminations, func() error {
+				done <- stopOnSignal(os.Interrupt, interrupts, terminations, func() error {
 					close(stopStarted)
 					<-releaseStop
 					return nil
-				})
+				}, time.Second)
 			}()
 
 			<-stopStarted
@@ -123,11 +126,11 @@ func TestStopOnSignal(t *testing.T) {
 		stopStarted := make(chan struct{})
 		done := make(chan int, 1)
 		go func() {
-			done <- stopOnSignal(interrupts, terminations, func() error {
+			done <- stopOnSignal(os.Interrupt, interrupts, terminations, func() error {
 				close(stopStarted)
 				<-releaseStop
 				return nil
-			})
+			}, time.Second)
 		}()
 
 		<-stopStarted
@@ -142,4 +145,25 @@ func TestStopOnSignal(t *testing.T) {
 			t.Fatalf("unexpected exit code: %d", exitCode)
 		}
 	})
+
+	for _, test := range []struct {
+		name     string
+		signal   os.Signal
+		wantCode int
+	}{
+		{name: "SIGINT cleanup timeout", signal: os.Interrupt, wantCode: 130},
+		{name: "SIGTERM cleanup timeout", signal: syscall.SIGTERM, wantCode: 128 + int(syscall.SIGTERM)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			releaseStop := make(chan struct{})
+			defer close(releaseStop)
+			exitCode := stopOnSignal(test.signal, nil, nil, func() error {
+				<-releaseStop
+				return nil
+			}, 10*time.Millisecond)
+			if exitCode != test.wantCode {
+				t.Fatalf("unexpected exit code: %d", exitCode)
+			}
+		})
+	}
 }

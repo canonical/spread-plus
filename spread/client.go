@@ -997,6 +997,8 @@ type localScript struct {
 	stop        <-chan struct{}
 }
 
+const localScriptWaitDelay = time.Second
+
 func (s *localScript) run() (stdout, stderr []byte, err error) {
 	script := strings.TrimSpace(s.script)
 	if len(script) == 0 {
@@ -1039,6 +1041,8 @@ func (s *localScript) run() (stdout, stderr []byte, err error) {
 	cmd := exec.Command("/bin/bash", "-eu", "-")
 	// Isolate the script so stop handling can kill it and its child processes together.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// Bound waiting for descendants that keep the output pipes open.
+	cmd.WaitDelay = localScriptWaitDelay
 	cmd.Stdin = &buf
 	cmd.Dir = s.dir
 	cmd.ExtraFiles = s.extraFiles

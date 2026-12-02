@@ -48,6 +48,8 @@ var (
 	order          = flag.Bool("order", false, "Follow the tasks order passed as parameter")
 )
 
+const interruptShutdownTimeout = 5 * time.Second
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -174,19 +176,15 @@ func run() error {
 	defer signal.Stop(interrupts)
 	defer signal.Stop(terminations)
 	go func() {
-		sig, terminated := waitForInitialSignal(interrupts, terminations)
-		if terminated {
-			printf("Terminated, exiting immediately.")
-			os.Exit(signalExitCode(sig))
+		sig := waitForInitialSignal(interrupts, terminations)
+		if sig == syscall.SIGTERM {
+			printf("Terminated, cleaning up (send another signal to exit immediately)...")
+		} else {
+			printf("Interrupted, cleaning up (press Ctrl+C again to exit immediately)...")
 		}
-		printf("Interrupted, cleaning up (press Ctrl+C again to exit immediately)...")
-		exitCode := stopOnSignal(interrupts, terminations, runner.Stop)
+		exitCode := stopOnSignal(sig, interrupts, terminations, runner.Stop, interruptShutdownTimeout)
 		if exitCode != 0 {
-			if exitCode == 130 {
-				printf("Interrupted again; exiting immediately.")
-			} else {
-				printf("SIGTERM received during cleanup; exiting immediately.")
-			}
+			printf("Cleanup did not finish within %s or was interrupted again; exiting immediately.", interruptShutdownTimeout)
 			os.Exit(exitCode)
 		}
 	}()
@@ -194,22 +192,24 @@ func run() error {
 	return runner.Wait()
 }
 
-func waitForInitialSignal(interrupts, terminations <-chan os.Signal) (os.Signal, bool) {
+func waitForInitialSignal(interrupts, terminations <-chan os.Signal) os.Signal {
 	select {
 	case sig := <-terminations:
-		return sig, true
+		return sig
 	case sig := <-interrupts:
-		return sig, false
+		return sig
 	}
 }
 
-func stopOnSignal(interrupts, terminations <-chan os.Signal, stop func() error) int {
+func stopOnSignal(first os.Signal, interrupts, terminations <-chan os.Signal, stop func() error, timeout time.Duration) int {
 	stopped := make(chan struct{})
 	go func() {
 		stop()
 		close(stopped)
 	}()
 
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
 	case <-stopped:
 		return 0
@@ -217,6 +217,8 @@ func stopOnSignal(interrupts, terminations <-chan os.Signal, stop func() error) 
 		return signalExitCode(sig)
 	case sig := <-terminations:
 		return signalExitCode(sig)
+	case <-timer.C:
+		return signalExitCode(first)
 	}
 }
 

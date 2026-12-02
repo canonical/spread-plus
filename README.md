@@ -526,14 +526,14 @@ altogether.
 
 ## Signal handling
 
-Pressing Ctrl+C sends `SIGINT` to Spread. Spread starts runner cleanup and
-waits for it to finish; there is no timeout for this cleanup. Pressing Ctrl+C
-again forces Spread to exit immediately.
+Sending `SIGINT` (for example, by pressing Ctrl+C) or `SIGTERM` starts runner
+cleanup. Spread waits up to five seconds for cleanup to finish. A second
+`SIGINT` or `SIGTERM` during cleanup forces Spread to exit immediately.
 
-Sending `SIGTERM` causes Spread to exit immediately without waiting for runner
-cleanup, whether it arrives first or while cleanup after `SIGINT` is in
-progress. `SIGQUIT` is not handled by Spread and follows the operating system's
-default behavior. `SIGKILL` cannot be caught or handled.
+If cleanup times out, Spread exits with the conventional status for the signal
+that started cleanup: 130 for `SIGINT` or 143 for `SIGTERM`. `SIGQUIT` is not
+handled by Spread and follows the operating system's default behavior.
+`SIGKILL` cannot be caught or handled.
 
 
 <a name="reuse"/>
