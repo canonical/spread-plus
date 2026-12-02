@@ -68,13 +68,11 @@ execute: |
             status=$?
         fi
         spread_pid=""
-        # SIGINT completes cleanup and returns the unsuccessful-run status;
-        # SIGTERM exits immediately with its conventional signal status.
+        # Both signals complete cleanup and return the unsuccessful-run status.
         expected_status=1
         if [[ "$signal" == TERM ]]; then
-            expected_status=143
-            if ! grep -Fq "Terminated, exiting immediately." "$transcript"; then
-                echo "nested Spread did not report immediate SIGTERM handling" >&2
+            if ! grep -Fq "Terminated, cleaning up" "$transcript"; then
+                echo "nested Spread did not report graceful SIGTERM cleanup" >&2
                 cat "$transcript" >&2
                 exit 1
             fi

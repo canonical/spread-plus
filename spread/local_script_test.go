@@ -100,10 +100,10 @@ func TestLocalScriptWaitDelayWithDetachedChild(t *testing.T) {
 			}()
 
 			script := fmt.Sprintf(
-				"setsid -f sh -c 'echo $$ > %q; while [ ! -e %q ]; do sleep 0.05; done' &\n"+
+				"setsid -f sh -c 'echo $$ > %q; while [ ! -e %q ] && [ -d %q ]; do sleep 0.05; done' &\n"+
 					"while [ ! -s %q ]; do sleep 0.01; done\n"+
 					"while :; do sleep 0.05; done",
-				pidFile, releaseFile, pidFile,
+				pidFile, releaseFile, dir, pidFile,
 			)
 			local := localScript{
 				script:      script,
