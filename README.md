@@ -29,6 +29,7 @@ The primary goal of Spread Plus is to make the testing and validation workflow m
 [Skipping](#skipping)  
 [Rebooting](#rebooting)  
 [Timeouts](#timeouts)  
+[Signal handling](#signal-handling)  
 [Fast iterations with reuse](#reuse)  
 [Debugging](#debugging)  
 [Repeating tasks](#repeating)  
@@ -520,6 +521,19 @@ These timings may be tweaked at the project, backend, suite, and task level,
 by defining the `warn-timeout` and `kill-timeout` fields with a value such as
 `30s`, `1m30s`, `10m`, or `1.5h`. A value of `-1` means disable the timeout
 altogether.
+
+<a name="signal-handling"/>
+
+## Signal handling
+
+Sending `SIGINT` (for example, by pressing Ctrl+C) or `SIGTERM` starts runner
+cleanup. Spread waits up to five seconds for cleanup to finish. A second
+`SIGINT` or `SIGTERM` during cleanup forces Spread to exit immediately.
+
+If cleanup times out, Spread exits with the conventional status for the signal
+that started cleanup: 130 for `SIGINT` or 143 for `SIGTERM`. `SIGQUIT` is not
+handled by Spread and follows the operating system's default behavior.
+`SIGKILL` cannot be caught or handled.
 
 
 <a name="reuse"/>

@@ -55,7 +55,7 @@ func (s *adhocServer) SerialOutput() (string, error) {
 }
 
 func (s *adhocServer) Discard(ctx context.Context) error {
-	_, err := s.p.run(s.p.backend.Discard, s.system, s.address)
+	_, err := s.p.run(ctx, s.p.backend.Discard, s.system, s.address)
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (p *adhocProvider) Reuse(ctx context.Context, rsystem *ReuseSystem, system 
 }
 
 func (p *adhocProvider) Allocate(ctx context.Context, system *System) (Server, error) {
-	result, err := p.run(p.backend.Allocate, system, "")
+	result, err := p.run(ctx, p.backend.Allocate, system, "")
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func (p *adhocProvider) Allocate(ctx context.Context, system *System) (Server, e
 
 	printf("Waiting for %s to make SSH available at %s...", system, addr)
 	if err := waitPortUp(ctx, system, s.address); err != nil {
-		s.Discard(ctx)
+		s.Discard(context.Background())
 		return nil, fmt.Errorf("cannot connect to %s at %s: %s", s, s.Address(), err)
 	}
 	printf("Allocated %s.", s)
@@ -106,7 +106,7 @@ func (p *adhocProvider) Allocate(ctx context.Context, system *System) (Server, e
 
 var resultExp = regexp.MustCompile("(?m)^([A-Z_]+)=(.*)$")
 
-func (p *adhocProvider) run(script string, system *System, address string) (result map[string]string, err error) {
+func (p *adhocProvider) run(ctx context.Context, script string, system *System, address string) (result map[string]string, err error) {
 	env := NewEnvironment(
 		"SPREAD_BACKEND", p.backend.Name,
 		"SPREAD_SYSTEM", system.Name,
@@ -124,6 +124,7 @@ func (p *adhocProvider) run(script string, system *System, address string) (resu
 		warnTimeout: p.backend.WarnTimeout.Duration,
 		killTimeout: p.backend.KillTimeout.Duration,
 		mode:        traceOutput,
+		stop:        ctx.Done(),
 	}
 	output, _, err := lscript.run()
 	if err != nil {

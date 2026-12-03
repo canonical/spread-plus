@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/canonical/spread-plus/spread"
@@ -46,6 +47,8 @@ var (
 	workers        = flag.Int("workers", 0, "Number of workers to use on each system")
 	order          = flag.Bool("order", false, "Follow the tasks order passed as parameter")
 )
+
+const interruptShutdownTimeout = 5 * time.Second
 
 func main() {
 	if err := run(); err != nil {
@@ -166,18 +169,64 @@ func run() error {
 		return err
 	}
 
-	sigch := make(chan os.Signal, 1)
-	signal.Notify(sigch, os.Interrupt)
+	interrupts := make(chan os.Signal, 1)
+	terminations := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt)
+	signal.Notify(terminations, syscall.SIGTERM)
+	defer signal.Stop(interrupts)
+	defer signal.Stop(terminations)
 	go func() {
-		<-sigch
-		printf("Interrupted, cleaning up (press Ctrl+C again to exit immediately)...")
-		go runner.Stop()
-		<-sigch
-		printf("Interrupted again, exiting immediately.")
-		os.Exit(130)
+		sig := waitForInitialSignal(interrupts, terminations)
+		if sig == syscall.SIGTERM {
+			printf("Terminated, cleaning up (send another signal to exit immediately)...")
+		} else {
+			printf("Interrupted, cleaning up (press Ctrl+C again to exit immediately)...")
+		}
+		exitCode := stopOnSignal(sig, interrupts, terminations, runner.Stop, interruptShutdownTimeout)
+		if exitCode != 0 {
+			printf("Cleanup did not finish within %s or was interrupted again; exiting immediately.", interruptShutdownTimeout)
+			os.Exit(exitCode)
+		}
 	}()
 
 	return runner.Wait()
+}
+
+func waitForInitialSignal(interrupts, terminations <-chan os.Signal) os.Signal {
+	select {
+	case sig := <-terminations:
+		return sig
+	case sig := <-interrupts:
+		return sig
+	}
+}
+
+func stopOnSignal(first os.Signal, interrupts, terminations <-chan os.Signal, stop func() error, timeout time.Duration) int {
+	stopped := make(chan struct{})
+	go func() {
+		stop()
+		close(stopped)
+	}()
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-stopped:
+		return 0
+	case sig := <-interrupts:
+		return signalExitCode(sig)
+	case sig := <-terminations:
+		return signalExitCode(sig)
+	case <-timer.C:
+		return signalExitCode(first)
+	}
+}
+
+func signalExitCode(sig os.Signal) int {
+	if sig == syscall.SIGTERM {
+		return 128 + int(syscall.SIGTERM)
+	}
+	return 130
 }
 
 // runExec sends a command to the socket created by a paused Spread shell.
