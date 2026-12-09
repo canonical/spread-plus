@@ -49,6 +49,7 @@ var (
 )
 
 const interruptShutdownTimeout = 5 * time.Second
+const discardTimeout = 3 * time.Minute
 
 func main() {
 	if err := run(); err != nil {
@@ -194,7 +195,7 @@ func run() error {
 	}
 
 	if options.Discard {
-		return runDiscardWithTimeout(spread.DefaultDiscardTimeout, runRunner)
+		return runDiscardWithTimeout(discardTimeout, runRunner)
 	}
 	return runRunner()
 }

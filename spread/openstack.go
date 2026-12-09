@@ -991,8 +991,6 @@ func (p *openstackProvider) removeServer(ctx context.Context, s *openstackServer
 
 		select {
 		case <-retry.C:
-		case <-ctx.Done():
-			return fmt.Errorf("cannot remove the openstack server %s: %w", s, ctx.Err())
 		case <-timeout:
 			printf("cannot remove the openstack server %s (%s): timeout reached with server status %s", server.Id, s.d.Name, server.Status)
 			return nil

@@ -559,9 +559,10 @@ the pool out of machines. With [Linode](#linode) you may define the
 `halt-timeout` option to allow Spread itself to shutdown those systems and use
 them, without destroying the data.
 
-An explicit `-discard` operation has a three-minute overall timeout. If backend
-cleanup does not complete in time, Spread exits with an error; some resources
-may need another cleanup attempt.
+The `spread -discard` command allows three minutes for runner startup and
+cleanup, including waiting for the reuse lock. If that time expires, Spread
+exits with an error; some resources may need another cleanup attempt. This
+deadline does not apply to teardown after regular test runs.
 
 The obvious caveat when reusing machines like this is that failing restore
 scripts or bogus ones may leave the server in a bad state which affects the
