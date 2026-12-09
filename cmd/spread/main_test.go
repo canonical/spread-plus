@@ -55,6 +55,26 @@ func TestRunContinueRequiresSocket(t *testing.T) {
 	}
 }
 
+func TestRunDiscardWithTimeout(t *testing.T) {
+	release := make(chan struct{})
+	finished := make(chan struct{})
+	err := runDiscardWithTimeout(10*time.Millisecond, func() error {
+		defer close(finished)
+		<-release
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "discard timed out after 10ms") {
+		t.Fatalf("expected a discard timeout, got %v", err)
+	}
+
+	close(release)
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Fatal("discard operation did not finish after release")
+	}
+}
+
 func TestStopOnSignal(t *testing.T) {
 	t.Run("SIGTERM starts cleanup", func(t *testing.T) {
 		stopCalled := false

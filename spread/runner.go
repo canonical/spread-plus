@@ -26,6 +26,9 @@ import (
 	"gopkg.in/tomb.v2"
 )
 
+// DefaultDiscardTimeout bounds server discard operations.
+const DefaultDiscardTimeout = 3 * time.Minute
+
 const (
 	maxUnixSocketPathLen       = 100
 	maxDebugSocketMachineLabel = 15
@@ -1147,7 +1150,9 @@ func (r *Runner) fetchJobArtifacts(client *Client, job *Job) error {
 }
 
 func (r *Runner) discardServer(server Server) {
-	if err := server.Discard(context.Background()); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), DefaultDiscardTimeout)
+	defer cancel()
+	if err := server.Discard(ctx); err != nil {
 		printf("Error discarding %s: %v", server, err)
 	}
 	if err := r.reuse.Remove(server); err != nil {

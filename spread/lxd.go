@@ -70,7 +70,7 @@ func (s *lxdServer) SerialOutput() (string, error) {
 }
 
 func (s *lxdServer) Discard(ctx context.Context) error {
-	output, err := exec.Command("lxc", "delete", "--force", s.d.Name).CombinedOutput()
+	output, err := exec.CommandContext(ctx, "lxc", "delete", "--force", s.d.Name).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("cannot discard lxd container: %v", outputErr(output, err))
 	}

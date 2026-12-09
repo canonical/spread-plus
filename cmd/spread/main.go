@@ -164,32 +164,55 @@ func run() error {
 		options.Reuse = true
 	}
 
-	runner, err := spread.Start(project, options)
-	if err != nil {
-		return err
+	runRunner := func() error {
+		runner, err := spread.Start(project, options)
+		if err != nil {
+			return err
+		}
+
+		interrupts := make(chan os.Signal, 1)
+		terminations := make(chan os.Signal, 1)
+		signal.Notify(interrupts, os.Interrupt)
+		signal.Notify(terminations, syscall.SIGTERM)
+		defer signal.Stop(interrupts)
+		defer signal.Stop(terminations)
+		go func() {
+			sig := waitForInitialSignal(interrupts, terminations)
+			if sig == syscall.SIGTERM {
+				printf("Terminated, cleaning up (send another signal to exit immediately)...")
+			} else {
+				printf("Interrupted, cleaning up (press Ctrl+C again to exit immediately)...")
+			}
+			exitCode := stopOnSignal(sig, interrupts, terminations, runner.Stop, interruptShutdownTimeout)
+			if exitCode != 0 {
+				printf("Cleanup did not finish within %s or was interrupted again; exiting immediately.", interruptShutdownTimeout)
+				os.Exit(exitCode)
+			}
+		}()
+
+		return runner.Wait()
 	}
 
-	interrupts := make(chan os.Signal, 1)
-	terminations := make(chan os.Signal, 1)
-	signal.Notify(interrupts, os.Interrupt)
-	signal.Notify(terminations, syscall.SIGTERM)
-	defer signal.Stop(interrupts)
-	defer signal.Stop(terminations)
+	if options.Discard {
+		return runDiscardWithTimeout(spread.DefaultDiscardTimeout, runRunner)
+	}
+	return runRunner()
+}
+
+func runDiscardWithTimeout(timeout time.Duration, run func() error) error {
+	done := make(chan error, 1)
 	go func() {
-		sig := waitForInitialSignal(interrupts, terminations)
-		if sig == syscall.SIGTERM {
-			printf("Terminated, cleaning up (send another signal to exit immediately)...")
-		} else {
-			printf("Interrupted, cleaning up (press Ctrl+C again to exit immediately)...")
-		}
-		exitCode := stopOnSignal(sig, interrupts, terminations, runner.Stop, interruptShutdownTimeout)
-		if exitCode != 0 {
-			printf("Cleanup did not finish within %s or was interrupted again; exiting immediately.", interruptShutdownTimeout)
-			os.Exit(exitCode)
-		}
+		done <- run()
 	}()
 
-	return runner.Wait()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		return err
+	case <-timer.C:
+		return fmt.Errorf("discard timed out after %s", timeout)
+	}
 }
 
 func waitForInitialSignal(interrupts, terminations <-chan os.Signal) os.Signal {
