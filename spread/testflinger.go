@@ -291,13 +291,14 @@ func (p *TestFlingerProvider) requestDevice(ctx context.Context, system *System)
 		data.ProvisionData = pdata
 	}
 
-	if system.ReserveKey != "" {
-		rData := TestFlingerReserveData{
-			Keys:    []string{system.ReserveKey},
-			Timeout: int(p.backend.HaltTimeout.Duration.Seconds()),
-		}
-		data.ReserveData = rData
+	// Reserve data for the job
+	rData := TestFlingerReserveData{
+		Timeout: int(p.backend.HaltTimeout.Duration.Seconds()),
 	}
+	if system.ReserveKey != "" {
+			rData.Keys = []string{system.ReserveKey}
+	}
+	data.ReserveData = rData
 
 	var jobRes TestFlingerJobResponse
 	err = p.do("POST", "/job", data, &jobRes)
