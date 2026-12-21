@@ -6,7 +6,7 @@ require (
 	github.com/go-goose/goose/v5 v5.0.0-20230421180421-abaee9096e3a
 	github.com/joho/godotenv v1.5.1
 	github.com/niemeyer/pretty v0.0.0-20200227124842-a10e7caefd8e
-	golang.org/x/crypto v0.51.0
+	golang.org/x/crypto v0.52.0
 	golang.org/x/net v0.55.0
 	golang.org/x/oauth2 v0.0.0-20210628180205-a41e5a781914
 	golang.org/x/term v0.43.0
